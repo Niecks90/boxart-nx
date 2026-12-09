@@ -37,30 +37,9 @@ A complete, non-destructive game icon manager for the Nintendo Switch Home Menu 
 
 ---
 
-## Directory Structure
+## SD Card Layout
 
-```
-boxart-nx/
-├── sysmodule/       # Atmosphere MitM Sysmodule (libstratosphere, C++20)
-├── frontend/        # Frontend GUI Application (xfangfang/borealis, libjpeg-turbo, libcurl)
-├── out/             # Ready-to-deploy SD card file tree
-│   ├── atmosphere/
-│   │   └── contents/
-│   │       └── 010000000000B0A7/
-│   │           ├── exefs.nsp       # Sysmodule executable PFS0
-│   │           ├── toolbox.json    # Atmosphere sysmodule descriptor
-│   │           └── flags/boot2.flag# Auto-launch on system boot
-│   └── switch/
-│       └── boxart-nx/
-│           └── boxart-nx.nro       # Homebrew frontend application
-└── Makefile         # Master root build orchestration
-```
-
----
-
-## Installation
-
-1. Copy the contents of the `out/` folder to the root of your Switch microSD card:
+Extract the release archive directly to the root of the microSD card. The archive installs the frontend and Atmosphère sysmodule; the app creates the configuration folders as needed.
 
 ```
 sdmc:/
@@ -69,19 +48,25 @@ sdmc:/
 │       └── 010000000000B0A7/
 │           ├── exefs.nsp
 │           ├── toolbox.json
-│           └── flags/boot2.flag
+│           └── flags/
+│               └── boot2.flag
 ├── switch/
 │   └── boxart-nx/
 │       └── boxart-nx.nro
-└── config/
+└── config/                      # Created/used by boxart-nx at runtime
     └── boxart-nx/
-        ├── config.ini         # SteamGridDB API key configuration (optional)
-        ├── covers/            # Active custom cover icons (<TitleID>.jpg)
-        └── import/            # Drop your custom images here (.png, .jpg, .webp)
+        ├── config.ini           # Optional SteamGridDB API key
+        ├── covers/              # Normalized custom covers (<TitleID>.jpg)
+        └── import/              # Source images to import (.png, .jpg, .webp)
 ```
 
-2. Reboot the console (or enable the sysmodule via Atmosphere's sysmodule manager).
-3. Launch `boxart-nx` from hbmenu to manage and apply game covers.
+---
+
+## Installation
+
+1. Download `boxart-nx.zip` from the v2.0.0 release and extract it to the root of the microSD card.
+2. Reboot the console so Atmosphère loads the sysmodule.
+3. Launch `boxart-nx` from hbmenu to manage and apply game covers. Copy source images into `sdmc:/config/boxart-nx/import/`; the app normalizes saved covers into `sdmc:/config/boxart-nx/covers/`.
 
 ---
 

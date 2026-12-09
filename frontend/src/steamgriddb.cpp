@@ -116,7 +116,7 @@ bool SteamGridDBClient::PerformGetRequest(const std::string& url, std::string& o
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "boxart-nx/1.0.0");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "boxart-nx/2.0.0");
 
     CURLcode res = curl_easy_perform(curl);
     long http_code = 0;
@@ -260,7 +260,7 @@ bool SteamGridDBClient::DownloadImage(const std::string& url, std::vector<uint8_
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "boxart-nx/1.0.0");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "boxart-nx/2.0.0");
 
     CURLcode res = curl_easy_perform(curl);
     long http_code = 0;

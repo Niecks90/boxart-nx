@@ -19,7 +19,7 @@ include $(LIBAMS)/config/templates/stratosphere.mk
 export SETTINGS += -Wno-error=maybe-uninitialized -Wno-maybe-uninitialized
 export LDFLAGS  += -Wno-error=maybe-uninitialized -Wno-maybe-uninitialized
 
-VERSION           := 1.0.0
+VERSION           := 2.0.0
 TARGET            := boxart-nx
 BUILD             := build
 OUTDIR            := out

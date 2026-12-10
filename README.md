@@ -64,7 +64,7 @@ sdmc:/
 
 ## Installation
 
-1. Download `boxart-nx.zip` from the v2.0.0 release and extract it to the root of the microSD card.
+1. Download `dist/boxart-nx-v2.0.0.zip` from the v2.0.0 release and extract it to the root of the microSD card.
 2. Reboot the console so Atmosphère loads the sysmodule.
 3. Launch `boxart-nx` from hbmenu to manage and apply game covers. Copy source images into `sdmc:/config/boxart-nx/import/`; the app normalizes saved covers into `sdmc:/config/boxart-nx/covers/`.
 
@@ -111,6 +111,7 @@ api_key = YOUR_STEAMGRIDDB_API_KEY
   - `switch-libwebp`
   - `switch-curl`
   - `switch-zlib`
+- For the sysmodule, set `ATMOSPHERE_DIR` to an Atmosphere source checkout unless `sysmodule/lib/ams/libraries` is populated.
 
 ### Compile
 ```bash
@@ -122,7 +123,7 @@ To clean and recompile:
 make clean && make
 ```
 
-Compiled deliverables will be automatically placed in the `out/` directory.
+Compiled deliverables will be automatically placed in the `out/` directory. Run `make dist` to create the versioned release archive at `dist/boxart-nx-v2.0.0.zip`.
 
 ---
 

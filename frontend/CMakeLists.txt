@@ -17,11 +17,45 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(PROJECT_AUTHOR "boxart-nx contributors")
 set(PROJECT_TITLEID "010000000000B0A7")
 set(PROJECT_ICON ${CMAKE_CURRENT_SOURCE_DIR}/borealis/resources/img/demo_icon.jpg)
-set(PROJECT_RESOURCES ${CMAKE_CURRENT_SOURCE_DIR}/borealis/resources)
+set(BOREALIS_RESOURCES ${CMAKE_CURRENT_SOURCE_DIR}/borealis/resources)
+
+find_program(GIT_EXECUTABLE git)
+if (NOT GIT_EXECUTABLE)
+    message(FATAL_ERROR "git is required to apply the Borealis Switch cursor guard")
+endif ()
+set(BOREALIS_SWITCH_CURSOR_PATCH ${CMAKE_CURRENT_SOURCE_DIR}/patches/borealis-switch-cursor-null-guard.patch)
+execute_process(
+    COMMAND ${GIT_EXECUTABLE} apply --check ${BOREALIS_SWITCH_CURSOR_PATCH}
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/borealis
+    RESULT_VARIABLE BOREALIS_PATCH_CHECK
+    OUTPUT_QUIET
+    ERROR_QUIET
+)
+if (BOREALIS_PATCH_CHECK EQUAL 0)
+    execute_process(
+        COMMAND ${GIT_EXECUTABLE} apply ${BOREALIS_SWITCH_CURSOR_PATCH}
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/borealis
+        RESULT_VARIABLE BOREALIS_PATCH_RESULT
+    )
+    if (NOT BOREALIS_PATCH_RESULT EQUAL 0)
+        message(FATAL_ERROR "Failed to apply Borealis Switch cursor null-check patch")
+    endif ()
+else ()
+    execute_process(
+        COMMAND ${GIT_EXECUTABLE} apply --reverse --check ${BOREALIS_SWITCH_CURSOR_PATCH}
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/borealis
+        RESULT_VARIABLE BOREALIS_PATCH_REVERSE_CHECK
+        OUTPUT_QUIET
+        ERROR_QUIET
+    )
+    if (NOT BOREALIS_PATCH_REVERSE_CHECK EQUAL 0)
+        message(FATAL_ERROR "Borealis Switch cursor source does not match the expected patch revision")
+    endif ()
+endif ()
 
 add_subdirectory(borealis/library)
 
-set(CUSTOM_PORTLIBS /home/nlacarre/thirdparty/portlibs/switch/opt/devkitpro/portlibs/switch)
+set(CUSTOM_PORTLIBS "${DEVKITPRO}/portlibs/switch" CACHE PATH "Switch portlibs root")
 
 set(FRONTEND_SOURCES
     src/main.cpp
@@ -31,7 +65,7 @@ set(FRONTEND_SOURCES
     src/game_cell.cpp
     src/main_activity.cpp
     src/cover_select_activity.cpp
-    ${BOREALIS_LIBRARY}/lib/platforms/switch/switch_wrapper.c
+    src/switch_startup.c
 )
 
 add_executable(boxart-nx ${FRONTEND_SOURCES})
@@ -69,7 +103,6 @@ target_link_libraries(boxart-nx PRIVATE
 # RomFS and NRO generation
 add_custom_target(boxart-nx.nro ALL DEPENDS boxart-nx
     COMMAND ${NX_NACPTOOL_EXE} --create "boxart-nx" "${PROJECT_AUTHOR}" "${PROJECT_VERSION}" boxart-nx.nacp --titleid=${PROJECT_TITLEID}
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_RESOURCES} ${CMAKE_CURRENT_BINARY_DIR}/resources
-    COMMAND ${CMAKE_COMMAND} -E remove_directory ${CMAKE_CURRENT_BINARY_DIR}/resources/font
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${BOREALIS_RESOURCES} ${CMAKE_CURRENT_BINARY_DIR}/resources
     COMMAND ${NX_ELF2NRO_EXE} $<TARGET_FILE:boxart-nx> boxart-nx.nro --icon=${PROJECT_ICON} --nacp=boxart-nx.nacp --romfsdir=${CMAKE_CURRENT_BINARY_DIR}/resources
 )

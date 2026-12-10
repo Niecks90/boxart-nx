@@ -40,13 +40,15 @@ static bool create_config_directories(void)
     bool app_ok = ensure_directory("sdmc:/config/boxart-nx");
     bool covers_ok = ensure_directory("sdmc:/config/boxart-nx/covers");
     bool import_ok = ensure_directory("sdmc:/config/boxart-nx/import");
+    bool cache_ok = ensure_directory("sdmc:/config/boxart-nx/cache");
 
     boxartBootLog(config_ok ? "mkdir sdmc:/config: ok" : "mkdir sdmc:/config: failed");
     boxartBootLog(app_ok ? "mkdir sdmc:/config/boxart-nx: ok" : "mkdir sdmc:/config/boxart-nx: failed");
     boxartBootLog(covers_ok ? "mkdir sdmc:/config/boxart-nx/covers: ok" : "mkdir sdmc:/config/boxart-nx/covers: failed");
     boxartBootLog(import_ok ? "mkdir sdmc:/config/boxart-nx/import: ok" : "mkdir sdmc:/config/boxart-nx/import: failed");
+    boxartBootLog(cache_ok ? "mkdir sdmc:/config/boxart-nx/cache: ok" : "mkdir sdmc:/config/boxart-nx/cache: failed");
 
-    return config_ok && app_ok && covers_ok && import_ok;
+    return config_ok && app_ok && covers_ok && import_ok && cache_ok;
 }
 
 static void log_result(const char* name, Result result)

@@ -15,6 +15,8 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <algorithm>
+#include <cctype>
+#include <cerrno>
 
 namespace BoxArt {
 
@@ -22,6 +24,18 @@ static std::string ToLower(const std::string& str) {
     std::string lower = str;
     std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
     return lower;
+}
+
+static bool EnsureDirectory(const char* path) {
+    if (mkdir(path, 0777) == 0) {
+        return true;
+    }
+    if (errno != EEXIST) {
+        return false;
+    }
+
+    struct stat status;
+    return stat(path, &status) == 0 && S_ISDIR(status.st_mode);
 }
 
 CoverSelectActivity::CoverSelectActivity(const GameItem& game, std::function<void()> on_applied)
@@ -115,8 +129,9 @@ brls::View* CoverSelectActivity::CreateSteamGridTab() {
         keyBtn->registerClickAction([this](brls::View* v) {
             brls::Application::getPlatform()->getImeManager()->openForText([this](std::string key) {
                 if (!key.empty()) {
-                    m_steam_client.SetApiKey(key);
-                    brls::Application::notify("Clé API enregistrée !");
+                    const bool saved = m_steam_client.SetApiKey(key);
+                    brls::Application::notify(saved ? "Clé API enregistrée !" :
+                        "Clé utilisée pour cette session, mais impossible de l'enregistrer sur la carte SD.");
                     SearchSteamGridDB();
                 }
             }, "Clé API SteamGridDB", "Entrez votre clé API", 64, "");
@@ -162,15 +177,16 @@ void CoverSelectActivity::SearchSteamGridDB() {
         bool ok = m_steam_client.SearchGames(query, matches, err);
 
         std::vector<SteamGridResult> grids;
+        bool grids_ok = false;
         if (ok && !matches.empty()) {
-            m_steam_client.FetchGridsForGame(matches[0].id, grids, err);
+            grids_ok = m_steam_client.FetchGridsForGame(matches[0].id, grids, err);
         }
 
-        brls::sync([this, ok, matches, grids, err]() {
+        brls::sync([this, ok, grids_ok, matches, grids, err]() {
             if (!m_steam_results_container) return;
             m_steam_results_container->clearViews();
 
-            if (!ok || matches.empty() || grids.empty()) {
+            if (!ok || matches.empty() || !grids_ok || grids.empty()) {
                 auto* emptyBox = new brls::Box(brls::Axis::COLUMN);
                 emptyBox->setGrow(1.0f);
                 emptyBox->setAlignItems(brls::AlignItems::CENTER);
@@ -179,7 +195,7 @@ void CoverSelectActivity::SearchSteamGridDB() {
                 auto* label = new brls::Label();
                 label->setFontSize(18.0f);
                 label->setTextColor(brls::Application::getTheme()["brls/text_disabled"]);
-                if (!ok) {
+                if (!ok || (!matches.empty() && !grids_ok)) {
                     label->setText("Erreur SteamGridDB : " + err);
                 } else if (matches.empty()) {
                     label->setText(fmt::format("Aucun jeu trouvé pour \"{}\"", m_search_query));
@@ -329,10 +345,11 @@ brls::View* CoverSelectActivity::CreateSdImportTab() {
     const char* dir_path = "sdmc:/config/boxart-nx/import";
     DIR* d = opendir(dir_path);
     if (!d) {
-        mkdir("sdmc:/config", 0777);
-        mkdir("sdmc:/config/boxart-nx", 0777);
-        mkdir("sdmc:/config/boxart-nx/import", 0777);
-        d = opendir(dir_path);
+        if (EnsureDirectory("sdmc:/config") &&
+            EnsureDirectory("sdmc:/config/boxart-nx") &&
+            EnsureDirectory("sdmc:/config/boxart-nx/import")) {
+            d = opendir(dir_path);
+        }
     }
 
     if (d) {

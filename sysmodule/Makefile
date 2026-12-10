@@ -29,6 +29,7 @@ OUTDIR            := out
 RESOURCES         := res
 SOURCES           := src
 INCLUDES          := src $(LIBAMS)/libstratosphere/include $(LIBAMS)/libvapours/include
+STRATOSPHERE_LIB  := $(LIBAMS)/libstratosphere/lib/nintendo_nx_arm64_armv8a/release/libstratosphere.a
 DEFINES           += -DTARGET="\"$(TARGET)\"" -DVERSION="\"$(VERSION)\""
 
 ifneq ($(BUILD),$(notdir $(CURDIR)))
@@ -56,20 +57,17 @@ export LIBPATHS   += $(foreach dir,$(AMS_LIBDIRS),-L$(dir)/lib/nintendo_nx_arm64
 
 all: $(BUILD)
 
-$(BUILD):
+$(BUILD): $(STRATOSPHERE_LIB)
 	@[ -d $@ ] || mkdir -p $@
 	@[ -d $(OUTDIR) ] || mkdir -p $(OUTDIR)
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
 	@mkdir -p ../out/atmosphere/contents/010000000000B0A7/flags/
-	@touch ../out/atmosphere/contents/010000000000B0A7/flags/boot2.flag
 	@cp $(OUTDIR)/$(TARGET).nsp ../out/atmosphere/contents/010000000000B0A7/exefs.nsp
-	@echo "{" > ../out/atmosphere/contents/010000000000B0A7/toolbox.json
-	@echo "    \"name\": \"$(TARGET)\"," >> ../out/atmosphere/contents/010000000000B0A7/toolbox.json
-	@echo "    \"tid\": \"010000000000B0A7\"," >> ../out/atmosphere/contents/010000000000B0A7/toolbox.json
-	@echo "    \"requires_reboot\": true," >> ../out/atmosphere/contents/010000000000B0A7/toolbox.json
-	@echo "    \"sysmodule\": true," >> ../out/atmosphere/contents/010000000000B0A7/toolbox.json
-	@echo "    \"version\": \"$(VERSION)\"" >> ../out/atmosphere/contents/010000000000B0A7/toolbox.json
-	@echo "}" >> ../out/atmosphere/contents/010000000000B0A7/toolbox.json
+	@cp $(RESOURCES)/toolbox.json ../out/atmosphere/contents/010000000000B0A7/toolbox.json
+	@cp $(RESOURCES)/flags/boot2.flag ../out/atmosphere/contents/010000000000B0A7/flags/boot2.flag
+
+$(STRATOSPHERE_LIB):
+	@$(MAKE) --no-print-directory -C $(LIBAMS)/libstratosphere nx_release
 
 clean:
 	@echo "Cleaning sysmodule..."

@@ -53,18 +53,28 @@ GameCell::GameCell() {
 }
 
 void GameCell::bind(const GameItem& game) {
-    m_title_label->setText(game.name);
-    m_meta_label->setText(game.author + "  |  v" + game.version + "  |  " + game.title_id_hex);
+    if (m_title_label) {
+        m_title_label->setText(game.name);
+    }
+    if (m_meta_label) {
+        m_meta_label->setText(game.author + "  |  v" + game.version + "  |  " + game.title_id_hex);
+    }
 
     if (game.has_custom_cover) {
-        m_custom_badge->setVisibility(brls::Visibility::VISIBLE);
+        if (m_custom_badge) {
+            m_custom_badge->setVisibility(brls::Visibility::VISIBLE);
+        }
         std::string cover_path = JpegPipeline::GetCoverPath(game.title_id);
-        m_thumbnail->setImageFromFile(cover_path);
+        if (m_thumbnail) {
+            m_thumbnail->setImageFromFile(cover_path);
+        }
     } else {
-        m_custom_badge->setVisibility(brls::Visibility::GONE);
-        if (!game.original_icon_jpeg.empty()) {
+        if (m_custom_badge) {
+            m_custom_badge->setVisibility(brls::Visibility::GONE);
+        }
+        if (m_thumbnail && !game.original_icon_jpeg.empty()) {
             m_thumbnail->setImageFromMem(game.original_icon_jpeg.data(), static_cast<int>(game.original_icon_jpeg.size()));
-        } else {
+        } else if (m_thumbnail) {
             m_thumbnail->clear();
         }
     }

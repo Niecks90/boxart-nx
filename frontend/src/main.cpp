@@ -63,6 +63,9 @@ int main(int argc, char* argv[]) {
     }
     boxartBootLog("startup: brls::Application::init complete");
 
+    brls::Application::createWindow("boxart-nx");
+    boxartBootLog("startup: createWindow complete");
+
     // Push Main Horizon OS Activity
     brls::Application::pushActivity(new BoxArt::MainActivity());
     boxartBootLog("startup: MainActivity pushed");

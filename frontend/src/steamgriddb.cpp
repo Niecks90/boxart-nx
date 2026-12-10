@@ -8,8 +8,13 @@
 #include <curl/curl.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <cerrno>
+#include <cstdint>
+#include <new>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -64,36 +69,89 @@ bool SteamGridDBClient::LoadApiKey() {
     return !m_api_key.empty();
 }
 
-void SteamGridDBClient::SetApiKey(const std::string& key) {
-    m_api_key = key;
-
-    mkdir("sdmc:/config", 0777);
-    mkdir("sdmc:/config/boxart-nx", 0777);
-
-    FILE* f = std::fopen(CONFIG_PATH, "w");
-    if (f) {
-        std::fprintf(f, "[steamgriddb]\napi_key=%s\n", m_api_key.c_str());
-        std::fclose(f);
+static bool EnsureDirectory(const char* path) {
+    if (mkdir(path, 0777) == 0) {
+        return true;
     }
+    if (errno != EEXIST) {
+        return false;
+    }
+
+    struct stat status;
+    return stat(path, &status) == 0 && S_ISDIR(status.st_mode);
 }
 
+bool SteamGridDBClient::SetApiKey(const std::string& key) {
+    m_api_key = key;
+
+    if (!EnsureDirectory("sdmc:/config") || !EnsureDirectory("sdmc:/config/boxart-nx")) {
+        return false;
+    }
+
+    FILE* f = std::fopen(CONFIG_PATH, "w");
+    if (!f) {
+        return false;
+    }
+    const int written = std::fprintf(f, "[steamgriddb]\napi_key=%s\n", m_api_key.c_str());
+    const int close_result = std::fclose(f);
+    return written >= 0 && close_result == 0;
+}
+
+static constexpr size_t MAX_API_RESPONSE_SIZE = 8 * 1024 * 1024;
+static constexpr size_t MAX_IMAGE_RESPONSE_SIZE = 50 * 1024 * 1024;
+
 static size_t WriteStringCallback(void* contents, size_t size, size_t nmemb, void* userp) {
+    if (size != 0 && nmemb > SIZE_MAX / size) {
+        return 0;
+    }
     size_t total_size = size * nmemb;
     std::string* str = static_cast<std::string*>(userp);
-    str->append(static_cast<char*>(contents), total_size);
+    if (!str || (total_size > 0 && !contents) ||
+        total_size > MAX_API_RESPONSE_SIZE - std::min(str->size(), MAX_API_RESPONSE_SIZE)) {
+        return 0;
+    }
+    try {
+        if (total_size > 0) {
+            str->append(static_cast<char*>(contents), total_size);
+        }
+    } catch (const std::bad_alloc&) {
+        return 0;
+    }
     return total_size;
 }
 
 static size_t WriteBinaryCallback(void* contents, size_t size, size_t nmemb, void* userp) {
+    if (size != 0 && nmemb > SIZE_MAX / size) {
+        return 0;
+    }
     size_t total_size = size * nmemb;
     auto* vec = static_cast<std::vector<uint8_t>*>(userp);
     const uint8_t* bytes = static_cast<const uint8_t*>(contents);
-    vec->insert(vec->end(), bytes, bytes + total_size);
+    if (!vec || (total_size > 0 && !contents) ||
+        total_size > MAX_IMAGE_RESPONSE_SIZE - std::min(vec->size(), MAX_IMAGE_RESPONSE_SIZE)) {
+        return 0;
+    }
+    try {
+        if (total_size > 0) {
+            vec->insert(vec->end(), bytes, bytes + total_size);
+        }
+    } catch (const std::bad_alloc&) {
+        return 0;
+    }
     return total_size;
+}
+
+static CURLcode EnsureCurlInitialized() {
+    static const CURLcode result = curl_global_init(CURL_GLOBAL_DEFAULT);
+    return result;
 }
 
 bool SteamGridDBClient::PerformGetRequest(const std::string& url, std::string& out_response, std::string& out_error) {
     out_response.clear();
+    if (EnsureCurlInitialized() != CURLE_OK) {
+        out_error = "curl_global_init failed";
+        return false;
+    }
     CURL* curl = curl_easy_init();
     if (!curl) {
         out_error = "curl_easy_init failed";
@@ -104,8 +162,20 @@ bool SteamGridDBClient::PerformGetRequest(const std::string& url, std::string& o
     if (!m_api_key.empty()) {
         std::string auth_header = "Authorization: Bearer " + m_api_key;
         headers = curl_slist_append(headers, auth_header.c_str());
+        if (!headers) {
+            curl_easy_cleanup(curl);
+            out_error = "Unable to allocate HTTP headers";
+            return false;
+        }
     }
-    headers = curl_slist_append(headers, "Accept: application/json");
+    struct curl_slist* updated_headers = curl_slist_append(headers, "Accept: application/json");
+    if (!updated_headers) {
+        curl_slist_free_all(headers);
+        curl_easy_cleanup(curl);
+        out_error = "Unable to allocate HTTP headers";
+        return false;
+    }
+    headers = updated_headers;
 
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
@@ -172,26 +242,33 @@ bool SteamGridDBClient::SearchGames(const std::string& query, std::vector<SteamG
     json j;
     try {
         j = json::parse(response);
-    } catch (const std::exception& e) {
+        if (!j.value("success", false)) {
+            out_error = "API returned failure";
+            return false;
+        }
+
+        if (j.contains("data") && j["data"].is_array()) {
+            for (const auto& item : j["data"]) {
+                if (!item.is_object()) {
+                    continue;
+                }
+                SteamGameMatch match;
+                if (item.contains("id") && item["id"].is_number_integer()) match.id = item["id"].get<int>();
+                if (item.contains("name") && item["name"].is_string()) match.name = item["name"].get<std::string>();
+                if (item.contains("release_date") && item["release_date"].is_number_integer()) {
+                    match.release_date = item["release_date"].get<int>();
+                }
+                out_matches.push_back(std::move(match));
+            }
+        }
+    } catch (const json::exception& e) {
+        out_matches.clear();
         out_error = std::string("JSON parse error: ") + e.what();
         return false;
-    }
-
-    if (!j.value("success", false)) {
-        out_error = "API returned failure";
+    } catch (const std::bad_alloc&) {
+        out_matches.clear();
+        out_error = "Not enough memory to process SteamGridDB response";
         return false;
-    }
-
-    if (j.contains("data") && j["data"].is_array()) {
-        for (const auto& item : j["data"]) {
-            SteamGameMatch match;
-            if (item.contains("id")) match.id = item["id"].get<int>();
-            if (item.contains("name")) match.name = item["name"].get<std::string>();
-            if (item.contains("release_date") && !item["release_date"].is_null()) {
-                match.release_date = item["release_date"].get<int>();
-            }
-            out_matches.push_back(std::move(match));
-        }
     }
 
     return true;
@@ -216,29 +293,36 @@ bool SteamGridDBClient::FetchGridsForGame(int game_id, std::vector<SteamGridResu
     json j;
     try {
         j = json::parse(response);
-    } catch (const std::exception& e) {
+        if (!j.value("success", false)) {
+            out_error = "API returned failure";
+            return false;
+        }
+
+        if (j.contains("data") && j["data"].is_array()) {
+            for (const auto& item : j["data"]) {
+                if (!item.is_object()) {
+                    continue;
+                }
+                SteamGridResult res;
+                if (item.contains("id") && item["id"].is_number_integer()) res.id = item["id"].get<int>();
+                if (item.contains("width") && item["width"].is_number_integer()) res.width = item["width"].get<int>();
+                if (item.contains("height") && item["height"].is_number_integer()) res.height = item["height"].get<int>();
+                if (item.contains("score") && item["score"].is_number_integer()) res.score = item["score"].get<int>();
+                if (item.contains("style") && item["style"].is_string()) res.style = item["style"].get<std::string>();
+                if (item.contains("url") && item["url"].is_string()) res.url = item["url"].get<std::string>();
+                if (item.contains("thumb") && item["thumb"].is_string()) res.thumb_url = item["thumb"].get<std::string>();
+                if (item.contains("nsfw") && item["nsfw"].is_boolean()) res.nsfw = item["nsfw"].get<bool>();
+                out_results.push_back(std::move(res));
+            }
+        }
+    } catch (const json::exception& e) {
+        out_results.clear();
         out_error = std::string("JSON parse error: ") + e.what();
         return false;
-    }
-
-    if (!j.value("success", false)) {
-        out_error = "API returned failure";
+    } catch (const std::bad_alloc&) {
+        out_results.clear();
+        out_error = "Not enough memory to process SteamGridDB response";
         return false;
-    }
-
-    if (j.contains("data") && j["data"].is_array()) {
-        for (const auto& item : j["data"]) {
-            SteamGridResult res;
-            if (item.contains("id")) res.id = item["id"].get<int>();
-            if (item.contains("width")) res.width = item["width"].get<int>();
-            if (item.contains("height")) res.height = item["height"].get<int>();
-            if (item.contains("score")) res.score = item["score"].get<int>();
-            if (item.contains("style") && !item["style"].is_null()) res.style = item["style"].get<std::string>();
-            if (item.contains("url")) res.url = item["url"].get<std::string>();
-            if (item.contains("thumb")) res.thumb_url = item["thumb"].get<std::string>();
-            if (item.contains("nsfw")) res.nsfw = item["nsfw"].get<bool>();
-            out_results.push_back(std::move(res));
-        }
     }
 
     return true;
@@ -246,6 +330,10 @@ bool SteamGridDBClient::FetchGridsForGame(int game_id, std::vector<SteamGridResu
 
 bool SteamGridDBClient::DownloadImage(const std::string& url, std::vector<uint8_t>& out_data, std::string& out_error) {
     out_data.clear();
+    if (EnsureCurlInitialized() != CURLE_OK) {
+        out_error = "curl_global_init failed";
+        return false;
+    }
     CURL* curl = curl_easy_init();
     if (!curl) {
         out_error = "curl_easy_init failed";

@@ -1,0 +1,7 @@
+{
+  "name": "boxart-nx",
+  "tid": "010000000000B0A7",
+  "requires_reboot": true,
+  "sysmodule": true,
+  "version": "2.0.0"
+}

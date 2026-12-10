@@ -53,11 +53,13 @@ sdmc:/
 ├── switch/
 │   └── boxart-nx/
 │       └── boxart-nx.nro
-└── config/                      # Created/used by boxart-nx at runtime
-    └── boxart-nx/
-        ├── config.ini           # Optional SteamGridDB API key
-        ├── covers/              # Normalized custom covers (<TitleID>.jpg)
-        └── import/              # Source images to import (.png, .jpg, .webp)
+├── config/                      # Created by boxart-nx at runtime
+│   └── boxart-nx/
+│       ├── boot.log             # Frontend startup diagnostics
+│       ├── config.ini           # Optional SteamGridDB API key
+│       ├── cache/
+│       ├── covers/              # Normalized custom covers (<TitleID>.jpg)
+│       └── import/              # Source images to import
 ```
 
 ---
@@ -66,7 +68,8 @@ sdmc:/
 
 1. Download `dist/boxart-nx-v2.0.0.zip` from the v2.0.0 release and extract it to the root of the microSD card.
 2. Reboot the console so Atmosphère loads the sysmodule.
-3. Launch `boxart-nx` from hbmenu to manage and apply game covers. Copy source images into `sdmc:/config/boxart-nx/import/`; the app normalizes saved covers into `sdmc:/config/boxart-nx/covers/`.
+3. To launch the Homebrew Menu in Title Override mode, hold **R** while launching a game from the HOME Menu, then select `boxart-nx` from hbmenu. Copy source images into `sdmc:/config/boxart-nx/import/`; the app normalizes saved covers into `sdmc:/config/boxart-nx/covers/`.
+4. If startup fails, inspect `sdmc:/config/boxart-nx/boot.log` on the SD card. The `startup: createWindow complete` entry confirms that the Borealis rendering window and graphics context were initialized.
 
 ---
 
@@ -104,7 +107,7 @@ api_key = YOUR_STEAMGRIDDB_API_KEY
 
 ### Prerequisites
 - [devkitPro](https://devkitpro.org/) with `devkitA64` and `libnx`.
-- `libstratosphere` (Atmosphere libraries).
+- A current `libnx` build and an Atmosphere source checkout for `libstratosphere` (the sysmodule Makefile builds the library from `ATMOSPHERE_DIR`).
 - Nintendo Switch portlibs:
   - `switch-sdl2`
   - `switch-libjpeg-turbo`
@@ -123,7 +126,7 @@ To clean and recompile:
 make clean && make
 ```
 
-Compiled deliverables will be automatically placed in the `out/` directory. Run `make dist` to create the versioned release archive at `dist/boxart-nx-v2.0.0.zip`.
+Compiled deliverables will be automatically placed in the `out/` directory. Run `./package_release.sh` or `make dist` to build both components and create the versioned release archive at `dist/boxart-nx-v2.0.0.zip`. The GitHub Actions release workflow performs the same build and uploads the archive to the matching GitHub Release.
 
 ---
 

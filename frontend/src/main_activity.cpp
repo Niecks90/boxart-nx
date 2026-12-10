@@ -80,8 +80,8 @@ MainActivity::MainActivity() {
     m_applet_frame->setTitle("boxart-nx");
 
     // Add subtitle in the header next/below title
-    auto* header = m_applet_frame->getHeader();
-    if (header && !header->getChildren().empty()) {
+    auto* header = m_applet_frame ? m_applet_frame->getHeader() : nullptr;
+    if (header && !header->getChildren().empty() && header->getChildren()[0]) {
         auto* titleBox = dynamic_cast<brls::Box*>(header->getChildren()[0]);
         if (titleBox) {
             titleBox->setAxis(brls::Axis::COLUMN);
@@ -168,9 +168,13 @@ void MainActivity::StartInventoryScan() {
 
 void MainActivity::OnInventoryLoaded(bool sys_active, uint64_t pid) {
     // Remove loading container
-    if (m_loading_box) {
+    if (m_loading_box && m_content_box) {
         m_content_box->removeView(m_loading_box);
         m_loading_box = nullptr;
+    }
+
+    if (!m_content_box) {
+        return;
     }
 
     const size_t count = m_inventory.GetGames().size();

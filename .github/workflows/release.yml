@@ -1,0 +1,83 @@
+name: Build and publish release
+
+on:
+  push:
+    tags:
+      - "v2.0.0"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing or new release tag to build and publish
+        required: true
+        default: v2.0.0
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkita64:latest
+    steps:
+      - name: Install Switch portlibs
+        run: |
+          dkp-pacman -Syu --noconfirm
+          dkp-pacman -S --noconfirm switch-sdl2 switch-libjpeg-turbo switch-libwebp switch-curl switch-zlib
+
+      - name: Checkout boxart-nx
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Checkout Atmosphere libraries
+        uses: actions/checkout@v4
+        with:
+          repository: Atmosphere-NX/Atmosphere
+          ref: 7945d7ab50311bb97c9d491bd83e429378d5f60b
+          path: .deps/Atmosphere
+          submodules: recursive
+
+      - name: Checkout current libnx
+        uses: actions/checkout@v4
+        with:
+          repository: switchbrew/libnx
+          ref: 846b36ed45ee65afaafc683edc77cb115b58c689
+          path: .deps/libnx
+
+      - name: Build and install current libnx
+        run: make -C .deps/libnx install
+
+      - name: Select release tag
+        id: release_tag
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ -n "$INPUT_TAG" ]]; then
+            tag="$INPUT_TAG"
+          else
+            tag="$REF_NAME"
+          fi
+          version="${tag#v}"
+          if [[ "$tag" != "v2.0.0" ]]; then
+            echo "This workflow currently builds only v2.0.0 (received $tag)" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build and package SD-card release
+        env:
+          ATMOSPHERE_DIR: ${{ github.workspace }}/.deps/Atmosphere
+          VERSION: ${{ steps.release_tag.outputs.version }}
+        run: ./package_release.sh
+
+      - name: Publish package
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_tag.outputs.tag }}
+          files: dist/boxart-nx-v${{ steps.release_tag.outputs.version }}.zip
+          overwrite_files: true
+          fail_on_unmatched_files: true

@@ -10,8 +10,11 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <cerrno>
+#include <climits>
 #include <new>
 
 extern "C" void boxartBootLog(const char* message);
@@ -33,17 +36,35 @@ static std::string ToLower(const std::string& str) {
     return lower;
 }
 
+static bool EnsureDirectory(const char* path) {
+    if (mkdir(path, 0777) == 0) {
+        return true;
+    }
+    if (errno != EEXIST) {
+        return false;
+    }
+
+    struct stat status;
+    return stat(path, &status) == 0 && S_ISDIR(status.st_mode);
+}
+
 bool Inventory::ScanImportDirectory() {
     m_import_files.clear();
 
     const char* dir_path = "sdmc:/config/boxart-nx/import";
     DIR* d = opendir(dir_path);
     if (!d) {
-        mkdir("sdmc:/config", 0777);
-        mkdir("sdmc:/config/boxart-nx", 0777);
-        mkdir("sdmc:/config/boxart-nx/import", 0777);
+        if (!EnsureDirectory("sdmc:/config") ||
+            !EnsureDirectory("sdmc:/config/boxart-nx") ||
+            !EnsureDirectory("sdmc:/config/boxart-nx/import")) {
+            boxartBootLog("inventory failed: unable to create import directory");
+            return false;
+        }
         d = opendir(dir_path);
-        if (!d) return false;
+        if (!d) {
+            boxartBootLog("inventory failed: unable to open import directory");
+            return false;
+        }
     }
 
     struct dirent* entry = nullptr;
@@ -77,7 +98,7 @@ bool Inventory::ScanImportDirectory() {
     return true;
 }
 
-bool Inventory::ReloadGames(std::function<void(int current, int total)> progress_cb) {
+bool Inventory::ReloadGames(std::function<void(int current, int total)> progress_cb) try {
     Clear();
 
     // First collect all valid application records
@@ -87,8 +108,16 @@ bool Inventory::ReloadGames(std::function<void(int current, int total)> progress
         NsApplicationRecord records[32];
         s32 out_count = 0;
         Result rc = nsListApplicationRecord(records, 32, entry_offset, &out_count);
-        if (R_FAILED(rc) || out_count <= 0) {
+        if (R_FAILED(rc)) {
+            boxartBootLog("inventory failed: nsListApplicationRecord returned an error");
+            return false;
+        }
+        if (out_count <= 0) {
             break;
+        }
+        if (out_count > 32 || entry_offset > INT_MAX - out_count) {
+            boxartBootLog("inventory failed: invalid application record count");
+            return false;
         }
 
         for (s32 i = 0; i < out_count; ++i) {
@@ -125,7 +154,7 @@ bool Inventory::ReloadGames(std::function<void(int current, int total)> progress
         std::memset(control_data.get(), 0, sizeof(NsApplicationControlData));
         Result rc = nsGetApplicationControlData(NsApplicationControlSource_Storage, tid, control_data.get(), sizeof(NsApplicationControlData), &actual_size);
 
-        if (R_SUCCEEDED(rc)) {
+        if (R_SUCCEEDED(rc) && actual_size <= sizeof(NsApplicationControlData)) {
             NacpLanguageEntry* lang_entry = nullptr;
             rc = nsGetApplicationDesiredLanguage(&control_data->nacp, &lang_entry);
             if (R_SUCCEEDED(rc) && lang_entry && lang_entry->name[0] != '\0') {
@@ -145,7 +174,7 @@ bool Inventory::ReloadGames(std::function<void(int current, int total)> progress
             // Copy original icon raw JPEG bytes (zero GPU decode at startup)
             if (actual_size > sizeof(NacpStruct)) {
                 size_t icon_size = static_cast<size_t>(actual_size - sizeof(NacpStruct));
-                if (icon_size <= sizeof(control_data->icon)) {
+                if (icon_size > 0 && icon_size <= sizeof(control_data->icon)) {
                     game.original_icon_jpeg.resize(icon_size);
                     std::memcpy(game.original_icon_jpeg.data(), control_data->icon, icon_size);
                 }
@@ -170,9 +199,15 @@ bool Inventory::ReloadGames(std::function<void(int current, int total)> progress
     });
 
     // Scan import directory for matching filenames
-    ScanImportDirectory();
+    if (!ScanImportDirectory()) {
+        boxartBootLog("inventory warning: import directory unavailable");
+    }
 
     return true;
+} catch (const std::bad_alloc&) {
+    Clear();
+    boxartBootLog("inventory failed: not enough memory while scanning titles");
+    return false;
 }
 
 } // namespace BoxArt

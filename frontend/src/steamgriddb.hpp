@@ -42,7 +42,7 @@ public:
     bool LoadApiKey();
 
     // Sets and saves API key
-    void SetApiKey(const std::string& key);
+    bool SetApiKey(const std::string& key);
 
     const std::string& GetApiKey() const { return m_api_key; }
     bool HasApiKey() const { return !m_api_key.empty(); }

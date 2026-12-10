@@ -14,7 +14,7 @@ project(boxart-nx VERSION 2.0.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-set(PROJECT_AUTHOR "boxart-nx contributors")
+set(PROJECT_AUTHOR "Niecks90")
 set(PROJECT_TITLEID "010000000000B0A7")
 set(PROJECT_ICON ${CMAKE_CURRENT_SOURCE_DIR}/borealis/resources/img/demo_icon.jpg)
 set(BOREALIS_RESOURCES ${CMAKE_CURRENT_SOURCE_DIR}/borealis/resources)

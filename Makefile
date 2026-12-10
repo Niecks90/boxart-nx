@@ -12,13 +12,8 @@ DIST_DIR ?= dist
 
 all: sysmodule frontend
 
-dist: all
-	@echo "=========================================="
-	@echo "Packaging release zip (boxart-nx-v$(VERSION).zip)..."
-	@echo "=========================================="
-	@mkdir -p $(DIST_DIR)
-	@cd out && zip -FSr ../$(DIST_DIR)/boxart-nx-v$(VERSION).zip atmosphere switch
-	@echo "Done: $(DIST_DIR)/boxart-nx-v$(VERSION).zip"
+dist:
+	@VERSION=$(VERSION) DIST_DIR=$(DIST_DIR) ./package_release.sh
 
 sysmodule:
 	@echo "=========================================="

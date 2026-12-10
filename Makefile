@@ -5,6 +5,8 @@
 
 export DEVKITPRO ?= /opt/devkitpro
 export DEVKITA64 ?= $(DEVKITPRO)/devkitA64
+VERSION ?= 2.0.0
+DIST_DIR ?= dist
 
 .PHONY: all sysmodule frontend dist clean distclean
 
@@ -12,10 +14,11 @@ all: sysmodule frontend
 
 dist: all
 	@echo "=========================================="
-	@echo "Packaging release zip (boxart-nx.zip)..."
+	@echo "Packaging release zip (boxart-nx-v$(VERSION).zip)..."
 	@echo "=========================================="
-	@cd out && zip -FSr ../boxart-nx.zip atmosphere switch
-	@echo "Done: boxart-nx.zip"
+	@mkdir -p $(DIST_DIR)
+	@cd out && zip -FSr ../$(DIST_DIR)/boxart-nx-v$(VERSION).zip atmosphere switch
+	@echo "Done: $(DIST_DIR)/boxart-nx-v$(VERSION).zip"
 
 sysmodule:
 	@echo "=========================================="

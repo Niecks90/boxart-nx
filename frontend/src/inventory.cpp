@@ -12,6 +12,9 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <new>
+
+extern "C" void boxartBootLog(const char* message);
 
 namespace BoxArt {
 
@@ -102,7 +105,11 @@ bool Inventory::ReloadGames(std::function<void(int current, int total)> progress
         progress_cb(0, total);
     }
 
-    auto control_data = std::make_unique<NsApplicationControlData>();
+    std::unique_ptr<NsApplicationControlData> control_data(new (std::nothrow) NsApplicationControlData());
+    if (!control_data) {
+        boxartBootLog("inventory failed: unable to allocate application control data");
+        return false;
+    }
 
     for (int i = 0; i < total; ++i) {
         uint64_t tid = all_records[i].application_id;

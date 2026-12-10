@@ -1,0 +1,205 @@
+diff --git a/library/lib/platforms/switch/switch_input.cpp b/library/lib/platforms/switch/switch_input.cpp
+--- a/library/lib/platforms/switch/switch_input.cpp
++++ b/library/lib/platforms/switch/switch_input.cpp
+@@ -475,6 +475,10 @@ void SwitchInputManager::drawCursor(NVGcontext* vg)
+ {
++    if (!vg)
++        return;
+     initCursor(vg);
++    if (this->cursorTexture == 0)
++        return;
+     if (!pointerLocked)
+     {
+         this->paint.xform[4] = lastCursorPosition.x;
+         this->paint.xform[5] = lastCursorPosition.y;
+@@ -493,14 +497,29 @@ void SwitchInputManager::initCursor(NVGcontext* vg)
+     if (vg)
+     {
+ #ifdef USE_LIBROMFS
+-        auto image          = romfs::get("img/sys/cursor.png");
+-        this->cursorTexture = nvgCreateImageMem(vg, NVG_IMAGE_NEAREST, (unsigned char*)image.data(), image.size());
++        auto image = romfs::get("img/sys/cursor.png");
++        if (image.valid())
++            this->cursorTexture = nvgCreateImageMem(vg, NVG_IMAGE_NEAREST, (unsigned char*)image.data(), image.size());
+ #else
+         this->cursorTexture = nvgCreateImage(vg, BRLS_ASSET("img/sys/cursor.png"), NVG_IMAGE_NEAREST);
+ #endif
+ 
+-        int width, height;
++        if (this->cursorTexture == 0)
++        {
++            this->cursorInited = true;
++            return;
++        }
++
++        int width = 0, height = 0;
+         nvgImageSize(vg, cursorTexture, &width, &height);
++        if (width <= 0 || height <= 0)
++        {
++            nvgDeleteImage(vg, this->cursorTexture);
++            this->cursorTexture = 0;
++            this->cursorInited = true;
++            return;
++        }
++
+         float aspect       = (float)height / (float)width;
+         this->cursorWidth  = 18;
+         this->cursorHeight = 18 * aspect;
+diff --git a/library/lib/core/box.cpp b/library/lib/core/box.cpp
+--- a/library/lib/core/box.cpp
++++ b/library/lib/core/box.cpp
+@@ -177,7 +177,10 @@ void Box::addView(View* view, size_t position)
+ 
+     // Allocate and set parent userdata
+     size_t* userdata = (size_t*)malloc(sizeof(size_t));
+-    *userdata        = position;
++    if (userdata)
++        *userdata = position;
++    else
++        Logger::warning("Failed to allocate Box parent userdata");
+ 
+     view->setParent(this, userdata);
+ 
+@@ -427,5 +430,13 @@ View* Box::getNextFocus(FocusDirection direction, View* currentView)
+         offset = -1;
+     }
+ 
++    if (!parentUserData)
++    {
++        View* next = getParentNavigationDecision(this, nullptr, direction);
++        if (!next && hasParent())
++            next = getParent()->getNextFocus(direction, this);
++        return next;
++    }
++
+     size_t currentFocusIndex = *((size_t*)parentUserData) + offset;
+     View* currentFocus       = nullptr;
+diff --git a/library/lib/views/recycler.cpp b/library/lib/views/recycler.cpp
+--- a/library/lib/views/recycler.cpp
++++ b/library/lib/views/recycler.cpp
+@@ -148,6 +148,9 @@ View* RecyclerFrame::getNextCellFocus(FocusDirection direction, View* currentVi
+         return next;
+     }
+ 
++    if (!parentUserData)
++        return nullptr;
++
+     // Traverse the children
+     size_t offset = 1; // which way we are going in the children list
+ 
+@@ -155,8 +158,8 @@ View* RecyclerFrame::getNextCellFocus(FocusDirection direction, View* currentVi
+     while (!currentFocus && currentFocusIndex >= 0 && currentFocusIndex < this->cacheIndexPathData.size())
+     {
+         for (auto it : this->contentBox->getChildren())
+         {
+-            if (*((size_t*)it->getParentUserData()) == currentFocusIndex)
++            if (void* userData = it->getParentUserData(); userData && *((size_t*)userData) == currentFocusIndex)
+             {
+                 currentFocus = it->getDefaultFocus();
+                 break;
+@@ -326,7 +330,8 @@ void RecyclerFrame::selectRowAt(IndexPath indexPath, bool animated)
+ 
+     for (View* view : contentBox->getChildren())
+     {
+-        if (*((size_t*)view->getParentUserData()) == count - 1)
++        void* userData = view->getParentUserData();
++        if (userData && *((size_t*)userData) == count - 1)
+         {
+             contentBox->setLastFocusedView(view);
+             break;
+@@ -384,8 +389,11 @@ void RecyclerFrame::cellsRecyclingLoop()
+     {
+         RecyclerCell* minCell = nullptr;
+         for (auto it : contentBox->getChildren())
+-            if (*((size_t*)it->getParentUserData()) == visibleMin)
++        {
++            void* userData = it->getParentUserData();
++            if (userData && *((size_t*)userData) == visibleMin)
+                 minCell = (RecyclerCell*)it;
++        }
+ 
+         if (!minCell || minCell->getDetachedPosition().y + minCell->getHeight() >= visibleFrame.getMinY())
+             break;
+@@ -405,8 +414,11 @@ void RecyclerFrame::cellsRecyclingLoop()
+     {
+         RecyclerCell* maxCell = nullptr;
+         for (auto it : contentBox->getChildren())
+-            if (*((size_t*)it->getParentUserData()) == visibleMax)
++        {
++            void* userData = it->getParentUserData();
++            if (userData && *((size_t*)userData) == visibleMax)
+                 maxCell = (RecyclerCell*)it;
++        }
+ 
+         if (!maxCell || maxCell->getDetachedPosition().y <= visibleFrame.getMaxY())
+             break;
+@@ -462,6 +475,9 @@ void RecyclerFrame::addCellAt(size_t index, size_t downSide)
+ 
+     // Allocate and set parent userdata
+     size_t* userdata = (size_t*)malloc(sizeof(size_t));
+-    *userdata        = index;
++    if (userdata)
++        *userdata = index;
++    else
++        Logger::warning("Failed to allocate RecyclerCell parent userdata");
+ 
+     cell->setParent(this->contentBox, userdata);
+diff --git a/library/lib/views/image.cpp b/library/lib/views/image.cpp
+--- a/library/lib/views/image.cpp
++++ b/library/lib/views/image.cpp
+@@ -307,3 +307,8 @@ void Image::setImageFromRes(const std::string& path)
+     auto image = romfs::get(path);
++    if (!image.valid())
++    {
++        Logger::error("Cannot load image resource: {}", path);
++        return;
++    }
+     this->setImageFromMem((unsigned char*)image.data(), (int)image.size());
+     TextureCache::instance().addCache("@res/" + path, this->texture);
+@@ -337,9 +342,20 @@ void Image::setImageFromFile(const std::string& path)
+     if (checkCache(path) > 0)
+         return;
+ 
+     // Load texture
+-    int tex = nvgCreateImage(Application::getNVGContext(), path.c_str(), this->getImageFlags());
++    NVGcontext* vg = Application::getNVGContext();
++    if (!vg)
++    {
++        Logger::error("Cannot load image without a NanoVG context: {}", path);
++        return;
++    }
++    int tex = nvgCreateImage(vg, path.c_str(), this->getImageFlags());
++    if (tex == 0)
++    {
++        Logger::error("Cannot create image texture from file: {}", path);
++        return;
++    }
+     innerSetImage(tex);
+ 
+     // Save cache
+     TextureCache::instance().addCache(path, tex);
+@@ -348,6 +364,23 @@ void Image::setImageFromMem(const unsigned char* data, int size)
+ {
++    if (!data || size <= 0)
++    {
++        Logger::error("Cannot create image texture from empty data");
++        return;
++    }
++
+     NVGcontext* vg = Application::getNVGContext();
++    if (!vg)
++    {
++        Logger::error("Cannot create image texture without a NanoVG context");
++        return;
++    }
+ 
+     // Load texture
+-    innerSetImage(nvgCreateImageMem(vg, 0, const_cast<unsigned char*>(data), size));
++    int tex = nvgCreateImageMem(vg, 0, const_cast<unsigned char*>(data), size);
++    if (tex == 0)
++    {
++        Logger::error("Cannot create image texture from memory");
++        return;
++    }
++    innerSetImage(tex);
+ }

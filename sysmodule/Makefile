@@ -4,14 +4,17 @@
 THIS_MAKEFILE     := $(abspath $(lastword $(MAKEFILE_LIST)))
 CURRENT_DIRECTORY := $(abspath $(dir $(THIS_MAKEFILE)))
 
-ATMOSPHERE_DIR    ?= /home/nlacarre/thirdparty/atmosphere
+DEVKITPRO         ?= /opt/devkitpro
+ATMOSPHERE_DIR    ?=
 ifneq ($(wildcard $(CURRENT_DIRECTORY)/lib/ams/libraries),)
     LIBAMS        ?= $(CURRENT_DIRECTORY)/lib/ams/libraries
-else
+else ifneq ($(wildcard $(ATMOSPHERE_DIR)/libraries),)
     LIBAMS        ?= $(ATMOSPHERE_DIR)/libraries
+else
+    $(error libstratosphere not found; set ATMOSPHERE_DIR to an Atmosphere source checkout)
 endif
 
-PORTLIBS          ?= /home/nlacarre/thirdparty/portlibs/switch/opt/devkitpro/portlibs/switch
+PORTLIBS          ?= $(DEVKITPRO)/portlibs/switch
 export ATMOSPHERE_LIBDIRS := $(PORTLIBS)
 
 include $(LIBAMS)/config/templates/stratosphere.mk
